@@ -208,12 +208,43 @@ install_tailscale() {
     log "tailscale installed: $(tailscale version | head -n 1)"
 }
 
-enable_tailscaled() {
-    if [ "$(sysrc -n tailscaled 2>/dev/null || true)" != "YES" ]; then
-        run sysrc tailscaled=YES
-    else
-        log "tailscaled already enabled in rc.conf"
+# sysrc is not present on every NetBSD-CS install (the T420's is
+# missing it entirely), so rc.conf entries are set by editing
+# /etc/rc.conf directly instead of calling it. rc.conf is sourced
+# by the shell, so a later line wins; replacing in place keeps the
+# file to one line per key.
+RC_CONF="/etc/rc.conf"
+
+rc_conf_set() {
+    KEY="$1"
+    VALUE="$2"
+    if grep -Eq "^[[:space:]]*$KEY=\"?$VALUE\"?[[:space:]]*(#.*)?$" "$RC_CONF" 2>/dev/null; then
+        log "rc.conf already has $KEY=$VALUE"
+        return 0
     fi
+    log "setting $KEY=$VALUE in $RC_CONF"
+    if [ "$MODE" = "dry-run" ]; then
+        printf '%s\n' "DRY-RUN: set $KEY=$VALUE in $RC_CONF"
+        return 0
+    fi
+    if grep -Eq "^[[:space:]]*#?[[:space:]]*$KEY=" "$RC_CONF" 2>/dev/null; then
+        sed -E -e "s|^[[:space:]]*#?[[:space:]]*$KEY=.*\$|$KEY=$VALUE|" \
+            "$RC_CONF" > "$RC_CONF.tmp.$$"
+        mv "$RC_CONF.tmp.$$" "$RC_CONF"
+    else
+        printf '%s\n' "$KEY=$VALUE" >> "$RC_CONF"
+    fi
+}
+
+rc_conf_is() {
+    # True when rc.conf sets KEY to VALUE. Used by --check.
+    KEY="$1"
+    VALUE="$2"
+    grep -Eq "^[[:space:]]*$KEY=\"?$VALUE\"?[[:space:]]*(#.*)?$" "$RC_CONF" 2>/dev/null
+}
+
+enable_tailscaled() {
+    rc_conf_set tailscaled YES
     if /etc/rc.d/tailscaled status >/dev/null 2>&1; then
         log "tailscaled already running"
     else
@@ -403,11 +434,7 @@ EOF
 }
 
 enable_sshd() {
-    if [ "$(sysrc -n sshd 2>/dev/null || true)" != "YES" ]; then
-        run sysrc sshd=YES
-    else
-        log "sshd already enabled in rc.conf"
-    fi
+    rc_conf_set sshd YES
     if /etc/rc.d/sshd status >/dev/null 2>&1; then
         run /etc/rc.d/sshd restart
     else
@@ -559,7 +586,7 @@ run_checks() {
     log "checking remote-access controls on this machine"
     check_one "tailscale installed" sh -c 'command -v tailscale >/dev/null 2>&1'
     check_one "tailscale version >= $TAILSCALE_MIN_MAJOR.$TAILSCALE_MIN_MINOR" tailscale_version_ok
-    check_one "tailscaled enabled" sh -c '[ "$(sysrc -n tailscaled 2>/dev/null)" = "YES" ]'
+    check_one "tailscaled enabled" rc_conf_is tailscaled YES
     check_one "tailscaled running" sh -c '/etc/rc.d/tailscaled status >/dev/null 2>&1'
     check_one "node has a tailnet address" sh -c 'tailscale ip -4 2>/dev/null | grep -q "^[0-9]"'
     check_one "Tailscale SSH disabled" check_tailscale_ssh_off
