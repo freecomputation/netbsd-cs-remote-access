@@ -36,6 +36,15 @@
 
 set -eu
 
+# The script runs system tools that live in /usr/sbin and /sbin
+# (sysrc, useradd, usermod, pkg_add, visudo), and the shell it is
+# launched from may not have those on PATH. A desktop terminal, for
+# example, can hand the script a user PATH with no sbin directories
+# at all. Pin a known-good PATH up front so the script does not die
+# on the first system tool it calls.
+PATH="/sbin:/usr/sbin:/bin:/usr/bin:/usr/pkg/sbin:/usr/pkg/bin:/usr/local/sbin:/usr/local/bin"
+export PATH
+
 AGENT_USER="muse"
 AGENT_HOME="/home/muse"
 AGENT_SHELL="/bin/sh"
