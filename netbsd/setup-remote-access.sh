@@ -306,10 +306,23 @@ create_agent_user() {
         run useradd -m -d "$AGENT_HOME" -s "$AGENT_SHELL" -g users -c "Remote access agent" "$AGENT_USER"
     fi
     # An unusable password hash: no password can ever authenticate this
-    # account. Key authentication is unaffected.
+    # account. Key authentication is unaffected. NetBSD's usermod -p
+    # rejects a bare '*' as an invalid hash, so the locked marker is
+    # written into master.passwd directly and the database rebuilt.
+    # The temp file gets 0600 before the move: master.passwd must
+    # never become world-readable.
     CURRENT_HASH="$(grep "^$AGENT_USER:" /etc/master.passwd | cut -d : -f 2)"
     if [ "$CURRENT_HASH" != "*" ]; then
-        run usermod -p '*' "$AGENT_USER"
+        log "locking $AGENT_USER with an unusable password hash"
+        if [ "$MODE" = "dry-run" ]; then
+            printf '%s\n' "DRY-RUN: set password field to '*' for $AGENT_USER in /etc/master.passwd and run pwd_mkdb -p"
+        else
+            sed -E -e "s|^$AGENT_USER:[^:]*:|$AGENT_USER:*:|" \
+                /etc/master.passwd > /etc/master.passwd.tmp.$$
+            chmod 600 /etc/master.passwd.tmp.$$
+            mv /etc/master.passwd.tmp.$$ /etc/master.passwd
+            pwd_mkdb -p /etc/master.passwd
+        fi
     else
         log "user $AGENT_USER already has an unusable password hash"
     fi
