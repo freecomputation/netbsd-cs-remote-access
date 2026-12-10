@@ -187,6 +187,13 @@ install_tailscale() {
             die "tailscale install failed and no pkgsrc tree is present at /usr/pkgsrc; check out pkgsrc and rerun"
         fi
     fi
+    # In dry-run mode nothing was actually installed, so the checks
+    # below would always fail. Skip them: the dry run has already
+    # printed every install action.
+    if [ "$MODE" = "dry-run" ]; then
+        log "dry-run: skipping post-install verification (nothing was installed)"
+        return 0
+    fi
     command -v tailscale >/dev/null 2>&1 || die "tailscale still not installed after all attempts"
     tailscale_version_ok || die "installed tailscale is older than $TAILSCALE_MIN_MAJOR.$TAILSCALE_MIN_MINOR; update pkgsrc and rerun"
     log "tailscale installed: $(tailscale version | head -n 1)"
@@ -213,9 +220,12 @@ join_tailnet() {
         fi
     fi
     # The auth key comes from a file or the environment, never from the
-    # command line, and is unset as soon as it has been used.
+    # command line, and is unset as soon as it has been used. A dry run
+    # only prints the join command, so it needs no key at all.
     AUTHKEY=""
-    if [ -n "$AUTHKEY_FILE" ]; then
+    if [ "$MODE" = "dry-run" ]; then
+        log "dry-run: skipping auth key read (join is only printed)"
+    elif [ -n "$AUTHKEY_FILE" ]; then
         [ -f "$AUTHKEY_FILE" ] || die "auth key file not found: $AUTHKEY_FILE"
         AUTHKEY="$(cat "$AUTHKEY_FILE")"
     elif [ -n "${TAILSCALE_AUTHKEY:-}" ]; then
@@ -223,10 +233,12 @@ join_tailnet() {
     else
         die "no Tailscale auth key: pass --authkey-file FILE or set TAILSCALE_AUTHKEY"
     fi
-    case "$AUTHKEY" in
-        tskey-auth-*) ;;
-        *) die "auth key does not look like a Tailscale auth key" ;;
-    esac
+    if [ "$MODE" != "dry-run" ]; then
+        case "$AUTHKEY" in
+            tskey-auth-*) ;;
+            *) die "auth key does not look like a Tailscale auth key" ;;
+        esac
+    fi
     log "joining the tailnet as $HOSTNAME_ARG (Tailscale SSH explicitly disabled)"
     if [ "$MODE" = "dry-run" ]; then
         printf '%s\n' "DRY-RUN: tailscale up --ssh=false --hostname=$HOSTNAME_ARG [--advertise-tags=$TAG_ARG] --authkey=<from file or environment>"
