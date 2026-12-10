@@ -1,0 +1,21 @@
+#!/bin/bash
+# SSH to the NetBSD-CS machine over the freecomputation tailnet.
+# The machine's tailnet name or address comes from NETBSD_CS_HOST, which
+# the operator sets after setup prints the tailnet address. The agent
+# user is muse, key only: no password authentication is attempted, and
+# an unknown host key refuses the connection instead of asking.
+# Usage: NETBSD_CS_HOST=netbsd-cs netbsd-cs 'remote command'
+#    or: export NETBSD_CS_HOST=netbsd-cs; netbsd-cs uname -a
+[ -n "${NETBSD_CS_HOST:-}" ] || {
+    echo "netbsd-cs: NETBSD_CS_HOST is not set (tailnet name or address of the NetBSD-CS machine)" >&2
+    exit 1
+}
+[ -f /home/hatch/.ssh/id_ed25519 ] || {
+    echo "netbsd-cs: agent key not found: /home/hatch/.ssh/id_ed25519" >&2
+    exit 1
+}
+exec ssh -i /home/hatch/.ssh/id_ed25519 -o IdentitiesOnly=yes \
+  -o UserKnownHostsFile=/home/hatch/.ssh/known_hosts \
+  -o ProxyCommand="python3 /home/hatch/workspace/tools/ts-proxy-connect.py %h %p" \
+  -o BatchMode=yes -o ConnectTimeout=60 \
+  muse@"$NETBSD_CS_HOST" "$@"

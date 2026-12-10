@@ -1,0 +1,8 @@
+# PLACEHOLDER ONLY. This key will never authenticate anyone.
+#
+# Replace this entire line with the operator's real public key for the
+# agent account, one line, in standard OpenSSH authorized_keys format.
+# The setup script refuses this placeholder and any file containing the
+# words PLACEHOLDER, REPLACE, or EXAMPLE. Real key material never
+# belongs in this repository.
+ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMPLACEHOLDERKEYDONOTUSEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA operator@example.invalid

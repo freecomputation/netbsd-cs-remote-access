@@ -1,0 +1,21 @@
+#!/bin/bash
+# Copy files to or from the NetBSD-CS machine over the tailnet, using the
+# same key, host-key, and proxy settings as tools/netbsd-cs. The machine
+# comes from NETBSD_CS_HOST, exactly as in the SSH wrapper.
+# Usage: NETBSD_CS_HOST=netbsd-cs netbsd-cs-scp local-file muse@netbsd-cs:/home/muse/
+#    or: NETBSD_CS_HOST=netbsd-cs netbsd-cs-scp muse@netbsd-cs:/home/muse/build.log ./
+# Note the remote side is addressed by its tailnet name; NETBSD_CS_HOST is
+# still required because the wrapper verifies it is set before connecting.
+[ -n "${NETBSD_CS_HOST:-}" ] || {
+    echo "netbsd-cs-scp: NETBSD_CS_HOST is not set (tailnet name or address of the NetBSD-CS machine)" >&2
+    exit 1
+}
+[ -f /home/hatch/.ssh/id_ed25519 ] || {
+    echo "netbsd-cs-scp: agent key not found: /home/hatch/.ssh/id_ed25519" >&2
+    exit 1
+}
+exec scp -i /home/hatch/.ssh/id_ed25519 -o IdentitiesOnly=yes \
+  -o UserKnownHostsFile=/home/hatch/.ssh/known_hosts \
+  -o ProxyCommand="python3 /home/hatch/workspace/tools/ts-proxy-connect.py %h %p" \
+  -o BatchMode=yes -o ConnectTimeout=60 \
+  "$@"
