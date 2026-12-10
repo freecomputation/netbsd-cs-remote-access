@@ -430,6 +430,11 @@ Match User $AGENT_USER
 EOF
         fi
     fi
+    # sshd -t fails when the machine has never generated host keys,
+    # which is a missing-keys problem, not a config problem. Generate
+    # any missing host keys first; ssh-keygen -A only creates the ones
+    # that are absent.
+    run ssh-keygen -A
     # Validate before touching the running daemon. On failure, restore
     # the backup and refuse to proceed: a broken sshd_config must never
     # take a working daemon down with it.
